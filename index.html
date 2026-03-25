@@ -1,1 +1,832 @@
-<!-- placeholder -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PlaneWX Posting Schedule Deep Dive</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Inter', sans-serif;
+    background: #0B0E14;
+    color: rgba(255,255,255,0.75);
+    line-height: 1.7;
+    padding: 40px 20px;
+  }
+  .container { max-width: 960px; margin: 0 auto; }
+
+  /* Header */
+  .header {
+    text-align: center;
+    margin-bottom: 60px;
+    padding-bottom: 40px;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+  }
+  .header .label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+    color: #10B981;
+    margin-bottom: 16px;
+  }
+  .header h1 {
+    font-size: 42px;
+    font-weight: 800;
+    color: #fff;
+    letter-spacing: -1.2px;
+    line-height: 1.15;
+    margin-bottom: 12px;
+  }
+  .header h1 em {
+    color: #10B981;
+    font-style: italic;
+  }
+  .header .subtitle {
+    font-size: 16px;
+    color: rgba(255,255,255,0.5);
+  }
+
+  /* Section styles */
+  .section { margin-bottom: 64px; }
+  .section-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+    color: #10B981;
+    margin-bottom: 12px;
+  }
+  .section h2 {
+    font-size: 28px;
+    font-weight: 700;
+    color: #fff;
+    letter-spacing: -0.5px;
+    margin-bottom: 20px;
+  }
+  .section h2 em { color: #10B981; font-style: italic; }
+  .section h3 {
+    font-size: 18px;
+    font-weight: 600;
+    color: #fff;
+    margin-bottom: 12px;
+    margin-top: 28px;
+  }
+  p { margin-bottom: 16px; }
+
+  /* Cards */
+  .card {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 12px;
+    padding: 28px;
+    margin-bottom: 20px;
+  }
+  .card-green { border-color: rgba(16,185,129,0.25); }
+  .card-blue { border-color: rgba(56,189,248,0.25); }
+  .card-amber { border-color: rgba(245,158,11,0.25); }
+
+  /* Stat grid */
+  .stat-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+    margin-bottom: 32px;
+  }
+  .stat-card {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 12px;
+    padding: 20px;
+    text-align: center;
+  }
+  .stat-card .number {
+    font-size: 32px;
+    font-weight: 800;
+    color: #F59E0B;
+    letter-spacing: -1px;
+  }
+  .stat-card .label {
+    font-size: 12px;
+    color: rgba(255,255,255,0.5);
+    margin-top: 4px;
+  }
+
+  /* Persona cards */
+  .persona-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    margin-bottom: 32px;
+  }
+  .persona-card {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(16,185,129,0.2);
+    border-radius: 12px;
+    padding: 24px;
+  }
+  .persona-card .icon {
+    font-size: 28px;
+    margin-bottom: 12px;
+  }
+  .persona-card h4 {
+    font-size: 15px;
+    font-weight: 700;
+    color: #fff;
+    margin-bottom: 8px;
+  }
+  .persona-card p {
+    font-size: 13px;
+    color: rgba(255,255,255,0.55);
+    margin-bottom: 0;
+    line-height: 1.5;
+  }
+
+  /* Day pattern cards */
+  .day-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+  .day-card {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 12px;
+    padding: 20px;
+  }
+  .day-card .day-name {
+    font-size: 13px;
+    font-weight: 700;
+    color: #38BDF8;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin-bottom: 6px;
+  }
+  .day-card .day-mode {
+    font-size: 15px;
+    font-weight: 600;
+    color: #fff;
+    margin-bottom: 6px;
+  }
+  .day-card .day-desc {
+    font-size: 13px;
+    color: rgba(255,255,255,0.5);
+    line-height: 1.5;
+  }
+  .day-card.high-intent {
+    border-color: rgba(16,185,129,0.35);
+    background: rgba(16,185,129,0.04);
+  }
+  .day-card.high-intent .day-name { color: #10B981; }
+
+  /* Platform section */
+  .platform-block {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 12px;
+    padding: 28px;
+    margin-bottom: 20px;
+  }
+  .platform-block .platform-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .platform-block .platform-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    font-weight: 800;
+    color: #fff;
+  }
+  .platform-block .platform-name {
+    font-size: 18px;
+    font-weight: 700;
+    color: #fff;
+  }
+  .platform-block .platform-role {
+    font-size: 12px;
+    color: rgba(255,255,255,0.45);
+  }
+  .fb-icon { background: #1877F2; }
+  .ig-icon { background: linear-gradient(135deg, #F58529, #DD2A7B, #8134AF); }
+  .yt-icon { background: #FF0000; }
+  .tt-icon { background: #000; border: 1px solid rgba(255,255,255,0.2); }
+  .platform-meta {
+    display: flex;
+    gap: 24px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+  }
+  .platform-meta .meta-item {
+    font-size: 12px;
+    color: rgba(255,255,255,0.5);
+  }
+  .platform-meta .meta-item strong {
+    color: #10B981;
+    font-weight: 600;
+  }
+
+  /* Schedule table */
+  .schedule-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    margin: 24px 0;
+    font-size: 13px;
+  }
+  .schedule-table thead th {
+    text-align: left;
+    padding: 12px 16px;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: rgba(255,255,255,0.4);
+    border-bottom: 1px solid rgba(255,255,255,0.1);
+    font-weight: 600;
+  }
+  .schedule-table tbody td {
+    padding: 14px 16px;
+    border-bottom: 1px solid rgba(255,255,255,0.05);
+    vertical-align: top;
+  }
+  .schedule-table tbody tr:hover {
+    background: rgba(255,255,255,0.02);
+  }
+  .td-day {
+    font-weight: 600;
+    color: #38BDF8;
+    white-space: nowrap;
+  }
+  .td-time {
+    font-weight: 500;
+    color: #fff;
+    white-space: nowrap;
+  }
+  .td-platform {
+    white-space: nowrap;
+  }
+  .pill {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .pill-fb { background: rgba(24,119,242,0.15); color: #60A5FA; }
+  .pill-ig { background: rgba(221,42,123,0.15); color: #F472B6; }
+  .pill-yt { background: rgba(255,0,0,0.12); color: #FCA5A5; }
+  .pill-tt { background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.7); }
+  .pill-stories { background: rgba(245,158,11,0.15); color: #FBBF24; }
+  .td-content {
+    color: rgba(255,255,255,0.65);
+    line-height: 1.5;
+  }
+  .td-tool {
+    font-size: 12px;
+    color: rgba(255,255,255,0.35);
+    white-space: nowrap;
+  }
+
+  /* Content style cards */
+  .style-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+  .style-card {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 12px;
+    padding: 20px;
+  }
+  .style-card h4 {
+    font-size: 14px;
+    font-weight: 700;
+    color: #fff;
+    margin-bottom: 8px;
+  }
+  .style-card p {
+    font-size: 13px;
+    color: rgba(255,255,255,0.5);
+    margin-bottom: 0;
+    line-height: 1.5;
+  }
+  .style-card .check {
+    color: #10B981;
+    margin-right: 6px;
+  }
+
+  /* Callout box */
+  .callout {
+    background: rgba(16,185,129,0.06);
+    border: 1px solid rgba(16,185,129,0.2);
+    border-radius: 12px;
+    padding: 24px;
+    margin: 24px 0;
+  }
+  .callout p {
+    margin-bottom: 0;
+    color: rgba(255,255,255,0.7);
+  }
+  .callout strong { color: #10B981; }
+
+  /* Quick ref bar */
+  .quickref {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    margin: 24px 0;
+  }
+  .quickref-item {
+    text-align: center;
+    padding: 16px 12px;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 10px;
+  }
+  .quickref-item .qr-number {
+    font-size: 28px;
+    font-weight: 800;
+    color: #10B981;
+  }
+  .quickref-item .qr-label {
+    font-size: 11px;
+    color: rgba(255,255,255,0.4);
+    margin-top: 4px;
+  }
+
+  /* Footer */
+  .footer {
+    text-align: center;
+    padding-top: 40px;
+    border-top: 1px solid rgba(255,255,255,0.06);
+    margin-top: 60px;
+  }
+  .footer p {
+    font-size: 12px;
+    color: rgba(255,255,255,0.3);
+  }
+
+  @media (max-width: 768px) {
+    .stat-grid, .persona-grid, .quickref { grid-template-columns: repeat(2, 1fr); }
+    .day-grid, .style-grid { grid-template-columns: 1fr; }
+    .header h1 { font-size: 28px; }
+    .schedule-table { font-size: 12px; }
+    .schedule-table thead th, .schedule-table tbody td { padding: 10px 8px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+
+  <!-- HEADER -->
+  <div class="header">
+    <div class="label">PlaneWX Social Media Strategy</div>
+    <h1>Posting Schedule <em>Deep Dive</em></h1>
+    <div class="subtitle">Who our pilots are, when they're online, and exactly what to post â March 2026</div>
+  </div>
+
+  <!-- SECTION 1: WHO ARE OUR PILOTS -->
+  <div class="section">
+    <div class="section-label">The Audience</div>
+    <h2>Who Are Our <em>Pilots?</em></h2>
+
+    <div class="stat-grid">
+      <div class="stat-card">
+        <div class="number">600+</div>
+        <div class="label">Pilots on Platform</div>
+      </div>
+      <div class="stat-card">
+        <div class="number">85%</div>
+        <div class="label">Instrument Rated</div>
+      </div>
+      <div class="stat-card">
+        <div class="number">30â65</div>
+        <div class="label">Age Range</div>
+      </div>
+      <div class="stat-card">
+        <div class="number">~$168K</div>
+        <div class="label">Avg. Household Income</div>
+      </div>
+    </div>
+
+    <p>PlaneWX's core user is a <strong style="color:#fff;">serious GA pilot</strong> â typically instrument-rated, flying cross-country trips on weekends, and planning those trips during the workweek. They're professionals with disposable income, flying Cirrus, Bonanza, Cessna, Piper, and Diamond aircraft. They already use ForeFlight or Garmin Pilot and are looking for something that goes beyond raw data display.</p>
+
+    <p>This isn't a casual audience. They're technically sophisticated, skeptical of marketing hype, and trust peer recommendations over ads. They scroll during specific windows tied to their flying schedule â and they're looking for content that's <strong style="color:#fff;">useful, not flashy</strong>.</p>
+
+    <div class="persona-grid">
+      <div class="persona-card">
+        <div class="icon">ð©ï¸</div>
+        <h4>The Weekend Cross-Country Pilot</h4>
+        <p>Plans trips WedâThu. Checks weather obsessively. Flies SatâSun. Most likely to convert on WX Score content mid-week.</p>
+      </div>
+      <div class="persona-card">
+        <div class="icon">ð</div>
+        <h4>The Safety-Conscious IFR Pilot</h4>
+        <p>51 ATPs in our base. Experienced pilots who care about workload reduction, not hand-holding. Responds to data transparency.</p>
+      </div>
+      <div class="persona-card">
+        <div class="icon">ð</div>
+        <h4>The Learning Pilot</h4>
+        <p>Student through instrument rating. Wants to understand weather better. Engages with educational carousels and PAVE content.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- SECTION 2: THE WEEKLY RHYTHM -->
+  <div class="section">
+    <div class="section-label">Behavior Patterns</div>
+    <h2>The Pilot's <em>Weekly Rhythm</em></h2>
+
+    <p>GA pilots don't use social media randomly. Their week follows a predictable pattern tied to trip planning and flying. Our posting schedule is built around this rhythm â not generic "best times to post" data.</p>
+
+    <div class="day-grid">
+      <div class="day-card">
+        <div class="day-name">Monday</div>
+        <div class="day-mode">Back at Work</div>
+        <div class="day-desc">Lunchtime scroll, evening decompression. Great for educational content, community stories, and Monday motivation. Low purchase intent but high engagement.</div>
+      </div>
+      <div class="day-card">
+        <div class="day-name">Tuesday</div>
+        <div class="day-mode">Planning Starts</div>
+        <div class="day-desc">Starting to think about the weekend. Checking long-range forecasts. Open to learning content, feature discovery, and "how it works" posts.</div>
+      </div>
+      <div class="day-card high-intent">
+        <div class="day-name">Wednesday</div>
+        <div class="day-mode">Peak Planning</div>
+        <div class="day-desc">Active trip planning. Comparing weather models, running scenarios. HIGHEST INTENT day. This is when the YouTube video drops â indexes overnight for Thursday discovery.</div>
+      </div>
+      <div class="day-card high-intent">
+        <div class="day-name">Thursday</div>
+        <div class="day-mode">Go / No-Go Decisions</div>
+        <div class="day-desc">Making the call. WX Score content, real scenario breakdowns, and "should you go?" posts land hardest here. Decision-stage content converts.</div>
+      </div>
+      <div class="day-card">
+        <div class="day-name">Friday</div>
+        <div class="day-mode">Final Prep</div>
+        <div class="day-desc">Pre-flight checks, loading the airplane, last weather updates. Content shifts to anticipation and excitement. Weekend flying energy.</div>
+      </div>
+      <div class="day-card">
+        <div class="day-name">SaturdayâSunday</div>
+        <div class="day-mode">Flying Days</div>
+        <div class="day-desc">At the airport or in the air. Early morning pre-flight scroll (6â8 AM) and evening post-flight engagement (7â9 PM). Real weather content and cockpit footage resonate.</div>
+      </div>
+    </div>
+
+    <div class="callout">
+      <p><strong>Key insight:</strong> Generic social media research says "post TuesdayâThursday mornings." That aligns with our pilot data, but for a completely different reason â it's not about "work breaks," it's about the trip-planning cycle. Our Wednesday YouTube drop is strategically timed so the algorithm indexes it overnight, putting it in front of pilots during their Thursday go/no-go decision window.</p>
+    </div>
+  </div>
+
+  <!-- SECTION 3: PLATFORM STRATEGY -->
+  <div class="section">
+    <div class="section-label">Platform Strategy</div>
+    <h2>Where Our Pilots <em>Are</em></h2>
+
+    <p>Each platform serves a different role in the funnel â but that doesn't mean you need to create unique content for each one. More on that below.</p>
+
+    <!-- FACEBOOK -->
+    <div class="platform-block">
+      <div class="platform-header">
+        <div class="platform-icon fb-icon">f</div>
+        <div>
+          <div class="platform-name">Facebook</div>
+          <div class="platform-role">Community hub â discussion, trust-building, group engagement</div>
+        </div>
+      </div>
+      <div class="platform-meta">
+        <div class="meta-item"><strong>Role:</strong> Deepest engagement</div>
+        <div class="meta-item"><strong>Posts/week:</strong> 3</div>
+        <div class="meta-item"><strong>Tool:</strong> Planable</div>
+        <div class="meta-item"><strong>+ Daily:</strong> 15â20 min group engagement</div>
+        <div class="meta-item"><strong>ManyChat:</strong> Connected for Messenger automation</div>
+      </div>
+      <p style="font-size:13px;">Facebook is where the GA pilot community actually lives. COPA, IFR Pilots, Student Pilot Community â these groups have thousands of active pilots asking real weather questions. Our Facebook strategy is <strong style="color:#fff;">group-first</strong>: earn credibility through substance, then let the page content reinforce it. Pilots 35â65 skew heavily to Facebook over Instagram for aviation discussion.</p>
+      <p style="font-size:13px;"><strong style="color:#fff;">Content style:</strong> Longer-form educational posts, polls, real weather screenshots, go/no-go scenarios. Conversational tone â like posting in a pilot lounge. FB captions can be 2â3 paragraphs where IG would be one sentence. Most Reels and carousels cross-post from IG â the only FB-exclusive content is discussion posts.</p>
+      <p style="font-size:13px;"><strong style="color:#fff;">ManyChat on Facebook:</strong> Same DM automation as Instagram, but via Messenger. When a pilot comments "WX" or "PAVE" on any Facebook post, ManyChat triggers an instant Messenger reply with the free trial link and social proof. Same flows, same logic â just extending them to where our older, more experienced pilot audience already is.</p>
+      <p style="font-size:13px;"><strong style="color:#fff;">Group engagement windows:</strong> 11 AMâ1 PM ET (lunch break) and 7â9 PM ET (evening). Spend 15â20 minutes daily answering real weather questions â no links, just value.</p>
+    </div>
+
+    <!-- INSTAGRAM -->
+    <div class="platform-block">
+      <div class="platform-header">
+        <div class="platform-icon ig-icon">IG</div>
+        <div>
+          <div class="platform-name">Instagram</div>
+          <div class="platform-role">Visual discovery â Reels for reach, carousels for education, Stories for daily connection</div>
+        </div>
+      </div>
+      <div class="platform-meta">
+        <div class="meta-item"><strong>Role:</strong> Top-of-funnel reach</div>
+        <div class="meta-item"><strong>Posts/week:</strong> 4 (+ daily Stories)</div>
+        <div class="meta-item"><strong>Tool:</strong> Planable</div>
+        <div class="meta-item"><strong>ManyChat:</strong> Connected for DM automation</div>
+      </div>
+      <p style="font-size:13px;">Instagram is our discovery engine. Reels get PlaneWX in front of pilots who've never heard of us. Carousels educate and build authority. Stories maintain daily presence without needing polished content. The ManyChat integration means every "Comment WX" or "Comment PAVE" triggers an instant DM flow â turning engagement into leads automatically.</p>
+      <p style="font-size:13px;"><strong style="color:#fff;">Content style:</strong> Reels lead with cockpit footage and a hook in the first 1.5 seconds. Carousels use the branded dark aesthetic with clear, swipeable education. Stories are raw â behind-the-scenes, real weather checks, quick polls. Captions are concise: one message, one proof point, one CTA.</p>
+      <p style="font-size:13px;"><strong style="color:#fff;">Stories schedule:</strong> Daily 7â9 AM ET (pre-flight crowd) and 6â8 PM ET (post-flight debrief). On Saturdays, Stories run all day during flying hours.</p>
+    </div>
+
+    <!-- YOUTUBE -->
+    <div class="platform-block">
+      <div class="platform-header">
+        <div class="platform-icon yt-icon">â¶</div>
+        <div>
+          <div class="platform-name">YouTube</div>
+          <div class="platform-role">Authority engine â long-form education, search discovery, evergreen content</div>
+        </div>
+      </div>
+      <div class="platform-meta">
+        <div class="meta-item"><strong>Role:</strong> Long-form trust builder</div>
+        <div class="meta-item"><strong>Posts/week:</strong> 3 (1 long-form + 2 Shorts)</div>
+        <div class="meta-item"><strong>Tools:</strong> YouTube Studio + Planable (Shorts)</div>
+      </div>
+      <p style="font-size:13px;">YouTube is where pilots go to learn. "Aviation weather planning," "go/no-go decision," "personal minimums" â these are searchable queries pilots type. Our weekly long-form video (8â15 min) is the anchor content piece that feeds everything else. It drops Wednesday at 4 PM ET so the algorithm has 12â16 hours to index before Thursday's peak planning window.</p>
+      <p style="font-size:13px;"><strong style="color:#fff;">Content style:</strong> Mark on camera, speaking pilot-to-pilot. Screen shares of real WX Scores. Actual weather scenarios with actual outcomes. The best-performing aviation YouTube is educational and authentic â not overproduced. Shorts are clipped from the main video or standalone 30â60 second tips.</p>
+      <p style="font-size:13px;"><strong style="color:#fff;">Why 4 PM Wednesday:</strong> YouTube's algorithm needs 2â4 hours to index new content. Publishing at 4 PM means it surfaces in recommendations during Thursday morning's browsing. 2026 data from Buffer confirms weekday afternoon uploads (2â4 PM) outperform other windows for niche/educational content.</p>
+    </div>
+
+    <!-- TIKTOK -->
+    <div class="platform-block">
+      <div class="platform-header">
+        <div class="platform-icon tt-icon">TT</div>
+        <div>
+          <div class="platform-name">TikTok</div>
+          <div class="platform-role">Reach multiplier â short-form hooks, younger pilot audience, viral potential</div>
+        </div>
+      </div>
+      <div class="platform-meta">
+        <div class="meta-item"><strong>Role:</strong> Awareness & reach</div>
+        <div class="meta-item"><strong>Posts/week:</strong> 4</div>
+        <div class="meta-item"><strong>Tool:</strong> Planable</div>
+        <div class="meta-item"><strong>Status:</strong> Credential recovery in progress</div>
+      </div>
+      <p style="font-size:13px;">TikTok's aviation community is growing fast â student pilots, newly rated instrument pilots, and aviation enthusiasts. The audience skews younger than Facebook (25â45 vs 35â65) and uses TikTok as a search engine for learning. Over 60% of Gen Z pilots discover training resources through short-form video. For PlaneWX, TikTok is about casting a wider net and catching pilots earlier in their journey.</p>
+      <p style="font-size:13px;"><strong style="color:#fff;">Content style:</strong> Punchy, fast-paced. Hook in the first second. Cockpit footage with text overlays. "One app. Your minimums. Your score." energy. TikTok rewards personality and authenticity over polish. Evening posts (7 PM) catch the after-work scroll; Saturday morning catches the "checking weather before I fly" crowd.</p>
+    </div>
+  </div>
+
+  <!-- SECTION 4: THE COMPLETE SCHEDULE -->
+  <div class="section">
+    <div class="section-label">The Schedule</div>
+    <h2>Complete Weekly <em>Posting Schedule</em></h2>
+
+    <div class="quickref">
+      <div class="quickref-item">
+        <div class="qr-number">14</div>
+        <div class="qr-label">Posts per Week</div>
+      </div>
+      <div class="quickref-item">
+        <div class="qr-number">4</div>
+        <div class="qr-label">Platforms</div>
+      </div>
+      <div class="quickref-item">
+        <div class="qr-number">~2 hrs</div>
+        <div class="qr-label">Daily Engagement</div>
+      </div>
+      <div class="quickref-item">
+        <div class="qr-number">Friday</div>
+        <div class="qr-label">Batch Schedule Day</div>
+      </div>
+    </div>
+
+    <p style="font-size:13px; color:rgba(255,255,255,0.45); margin-bottom:8px;">All times Eastern. Sara schedules ALL posts on Friday afternoon via Planable (all platforms). YouTube long-form uploads via YouTube Studio. Most content cross-posts to multiple platforms â you're creating ~5â6 pieces, not 14.</p>
+
+    <table class="schedule-table">
+      <thead>
+        <tr>
+          <th>Day</th>
+          <th>Time (ET)</th>
+          <th>Platform</th>
+          <th>Content</th>
+          <th>Tool</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="td-day">Tuesday</td>
+          <td class="td-time">10:00 AM</td>
+          <td class="td-platform"><span class="pill pill-fb">Facebook</span></td>
+          <td class="td-content">Educational post, poll, or discussion starter. "How far out do you start checking weather?" energy.</td>
+          <td class="td-tool">Planable</td>
+        </tr>
+        <tr>
+          <td class="td-day">Tuesday</td>
+          <td class="td-time">11:00 AM</td>
+          <td class="td-platform"><span class="pill pill-ig">Instagram</span></td>
+          <td class="td-content">Carousel (educational) or cockpit feed photo. Branded dark aesthetic, swipeable slides.</td>
+          <td class="td-tool">Planable</td>
+        </tr>
+        <tr>
+          <td class="td-day">Tuesday</td>
+          <td class="td-time">7:00 PM</td>
+          <td class="td-platform"><span class="pill pill-tt">TikTok</span></td>
+          <td class="td-content">Weather tip or cockpit clip. Quick, punchy, text overlay. Hook in first second.</td>
+          <td class="td-tool">Planable</td>
+        </tr>
+        <tr style="background: rgba(16,185,129,0.03);">
+          <td class="td-day" style="color:#10B981;">Wednesday</td>
+          <td class="td-time">4:00 PM</td>
+          <td class="td-platform"><span class="pill pill-yt">YouTube</span></td>
+          <td class="td-content"><strong style="color:#fff;">Main weekly video</strong> (8â15 min). The anchor content piece. Drops mid-afternoon so algorithm indexes overnight for Thursday.</td>
+          <td class="td-tool">YouTube Studio</td>
+        </tr>
+        <tr style="background: rgba(16,185,129,0.03);">
+          <td class="td-day" style="color:#10B981;">Wednesday</td>
+          <td class="td-time">6:00 PM</td>
+          <td class="td-platform"><span class="pill pill-ig">Instagram</span></td>
+          <td class="td-content">Reel â best 30-sec clip from the YouTube video. Cockpit footage + feature demo.</td>
+          <td class="td-tool">Planable</td>
+        </tr>
+        <tr style="background: rgba(16,185,129,0.03);">
+          <td class="td-day" style="color:#10B981;">Thursday</td>
+          <td class="td-time">10:00 AM</td>
+          <td class="td-platform"><span class="pill pill-fb">Facebook</span></td>
+          <td class="td-content">WX Score example, real go/no-go scenario, or weather screenshot. Decision-stage content.</td>
+          <td class="td-tool">Planable</td>
+        </tr>
+        <tr style="background: rgba(16,185,129,0.03);">
+          <td class="td-day" style="color:#10B981;">Thursday</td>
+          <td class="td-time">11:00 AM</td>
+          <td class="td-platform"><span class="pill pill-ig">Instagram</span></td>
+          <td class="td-content">Carousel â WX Score breakdown, feature comparison, or "PlaneWX by the Numbers" stats.</td>
+          <td class="td-tool">Planable</td>
+        </tr>
+        <tr style="background: rgba(16,185,129,0.03);">
+          <td class="td-day" style="color:#10B981;">Thursday</td>
+          <td class="td-time">12:00 PM</td>
+          <td class="td-platform"><span class="pill pill-yt">YouTube</span></td>
+          <td class="td-content">YouTube Short #1 â clipped from main video or standalone quick tip.</td>
+          <td class="td-tool">Planable</td>
+        </tr>
+        <tr style="background: rgba(16,185,129,0.03);">
+          <td class="td-day" style="color:#10B981;">Thursday</td>
+          <td class="td-time">12:00 PM</td>
+          <td class="td-platform"><span class="pill pill-tt">TikTok</span></td>
+          <td class="td-content">Same short-form content as YT Short. WX Score reveal, quick demo, or "did you know" tip.</td>
+          <td class="td-tool">Planable</td>
+        </tr>
+        <tr>
+          <td class="td-day">Friday</td>
+          <td class="td-time">7:00 PM</td>
+          <td class="td-platform"><span class="pill pill-tt">TikTok</span></td>
+          <td class="td-content">Weekend anticipation â flying footage, behind-the-scenes, "checking weather for tomorrow" energy.</td>
+          <td class="td-tool">Planable</td>
+        </tr>
+        <tr>
+          <td class="td-day">Saturday</td>
+          <td class="td-time">7:00 AM</td>
+          <td class="td-platform"><span class="pill pill-fb">Facebook</span></td>
+          <td class="td-content">Real weather screenshot, flying day post. "Saturday morning. WX Score says 94%. Time to fly."</td>
+          <td class="td-tool">Planable</td>
+        </tr>
+        <tr>
+          <td class="td-day">Saturday</td>
+          <td class="td-time">7:00 AM</td>
+          <td class="td-platform"><span class="pill pill-yt">YouTube</span></td>
+          <td class="td-content">YouTube Short #2 â cockpit clip, flying day content, weekend energy.</td>
+          <td class="td-tool">Planable</td>
+        </tr>
+        <tr>
+          <td class="td-day">Saturday</td>
+          <td class="td-time">8:00 AM</td>
+          <td class="td-platform"><span class="pill pill-ig">Instagram</span></td>
+          <td class="td-content">Reel + Stories all day. Cockpit footage, real weather checks, behind-the-scenes flying.</td>
+          <td class="td-tool">Planable</td>
+        </tr>
+        <tr>
+          <td class="td-day">Saturday</td>
+          <td class="td-time">9:00 AM</td>
+          <td class="td-platform"><span class="pill pill-tt">TikTok</span></td>
+          <td class="td-content">Flying day clip. Cockpit footage + PlaneWX logo end card.</td>
+          <td class="td-tool">Planable</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- Stories schedule -->
+    <div class="card card-amber" style="margin-top:24px;">
+      <h4 style="font-size:14px; font-weight:700; color:#FBBF24; margin-bottom:8px;">ð± Instagram Stories â Daily Cadence</h4>
+      <p style="font-size:13px; margin-bottom:0;"><strong style="color:#fff;">Morning window (7â9 AM ET):</strong> Pre-flight energy. Quick weather check, "here's what the WX Score shows today," real cockpit prep. <br>
+      <strong style="color:#fff;">Evening window (6â8 PM ET):</strong> Post-flight debrief, day recap, polls, questions. <br>
+      <strong style="color:#fff;">Saturdays:</strong> Stories all day during flying hours â this is when our audience is most active and most aviation-minded.</p>
+    </div>
+  </div>
+
+  <!-- SECTION 5: CONTENT STYLE BY TYPE -->
+  <div class="section">
+    <div class="section-label">Content Styles</div>
+    <h2>What Style of Post <em>Works?</em></h2>
+
+    <p>Not all content is created equal. Here's what lands with pilots â and what doesn't.</p>
+
+    <div class="style-grid">
+      <div class="style-card" style="border-color: rgba(16,185,129,0.25);">
+        <h4><span class="check">â</span> Real Weather Scenarios</h4>
+        <p>"Here's a real WX Score from last Saturday. 72%. Here's what the deductions were and what I actually experienced." Pilots trust specifics over generalities. Show the data, show the outcome.</p>
+      </div>
+      <div class="style-card" style="border-color: rgba(16,185,129,0.25);">
+        <h4><span class="check">â</span> Educational Carousels</h4>
+        <p>8-slide breakdowns: "Anatomy of a WX Score," "How PAVE Works in PlaneWX," "5 Ways PlaneWX Complements ForeFlight." Swipeable, saveable, shareable. These get the highest save rate.</p>
+      </div>
+      <div class="style-card" style="border-color: rgba(16,185,129,0.25);">
+        <h4><span class="check">â</span> Founder Stories</h4>
+        <p>Mark on camera, talking about why he built this. "I was sitting in the FBO, bags packed, family waiting..." Personal, specific, real. Not a pitch â a story pilots recognize as their own.</p>
+      </div>
+      <div class="style-card" style="border-color: rgba(16,185,129,0.25);">
+        <h4><span class="check">â</span> Cockpit POV Footage</h4>
+        <p>Real flying. Real weather. Real cockpit. The PlaneWX audience can tell the difference between stock footage and actual GA flying in 0.5 seconds. Authenticity is the brand.</p>
+      </div>
+      <div class="style-card" style="border-color: rgba(239,68,68,0.2);">
+        <h4 style="color:#EF4444;">â Generic "Weather Is Dangerous" Posts</h4>
+        <p>Fear-based content doesn't work with experienced pilots. They know weather is dangerous â they want tools to manage it, not reminders to be scared.</p>
+      </div>
+      <div class="style-card" style="border-color: rgba(239,68,68,0.2);">
+        <h4 style="color:#EF4444;">â Overproduced Marketing</h4>
+        <p>Stock photos of corporate jets, generic aviation B-roll, polished startup promo videos. The aviation community immediately clocks this as "not one of us." Keep it real.</p>
+      </div>
+      <div class="style-card" style="border-color: rgba(239,68,68,0.2);">
+        <h4 style="color:#EF4444;">â Competitor Bashing</h4>
+        <p>Never. The aviation community is small. Pilots who use ForeFlight and Garmin Pilot are our users too. "Complementary to" is the only frame.</p>
+      </div>
+      <div class="style-card" style="border-color: rgba(239,68,68,0.2);">
+        <h4 style="color:#EF4444;">â Hype Language</h4>
+        <p>"Revolutionary AI disrupts aviation!" â instant credibility killer. Our pilots are smart, technical, and allergic to startup buzzwords. Talk like a pilot, not a pitch deck.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- SECTION 6: CROSS-POSTING STRATEGY -->
+  <div class="section">
+    <div class="section-label">Real Talk</div>
+    <h2>Why Not Just Post the <em>Same Thing Everywhere?</em></h2>
+
+    <p>Short answer: <strong style="color:#fff;">you mostly should.</strong> For a two-person team, creating unique content for 4 platforms is a fast track to burnout. The real strategy is: create 5â6 pieces of content per week and distribute them smartly. Here's what cross-posts perfectly fine vs. what needs a small tweak.</p>
+
+    <div class="card card-green" style="margin-bottom:20px;">
+      <h4 style="font-size:14px; font-weight:600; color:#10B981; margin-bottom:12px;">â Cross-Post Freely (Same Content, Same Day)</h4>
+      <p style="font-size:13px;"><strong style="color:#fff;">Reels / TikToks / YouTube Shorts</strong> â Same exact video goes to all three. Planable makes this one click. The algorithms on each platform independently decide reach, so you're not penalized for reposting. This alone accounts for ~8 of your 14 weekly slots.</p>
+      <p style="font-size:13px;"><strong style="color:#fff;">Cockpit photos / weather screenshots</strong> â Same image works on FB, IG feed, and even TikTok photo mode. Identical visual, no changes needed.</p>
+      <p style="font-size:13px; margin-bottom:0;"><strong style="color:#fff;">Carousels</strong> â Post the exact same carousel on IG and FB. Same slides, same order. FB carousel engagement is lower than IG, but it's free distribution of content you already made.</p>
+    </div>
+
+    <div class="card card-amber" style="margin-bottom:20px;">
+      <h4 style="font-size:14px; font-weight:600; color:#FBBF24; margin-bottom:12px;">â¡ Tweak Slightly (Same Content, Different Caption)</h4>
+      <p style="font-size:13px;"><strong style="color:#fff;">Captions across FB vs. IG vs. TikTok</strong> â This is the one place small adjustments pay off. Facebook captions can be 2â3 paragraphs with a question to drive comments. Instagram captions should be shorter with a clear CTA ("Comment WX for the link" for ManyChat). TikTok captions are 2 lines max plus hashtags. Same message, different length.</p>
+      <p style="font-size:13px; margin-bottom:0;"><strong style="color:#fff;">Hashtags</strong> â IG uses 5â10 targeted aviation hashtags. TikTok uses 3â5 trending + niche. FB doesn't need hashtags at all. Planable lets you set these per platform in one scheduling session.</p>
+    </div>
+
+    <div class="card" style="border-color: rgba(56,189,248,0.25); margin-bottom:20px;">
+      <h4 style="font-size:14px; font-weight:600; color:#38BDF8; margin-bottom:12px;">ð¯ Platform-Exclusive (Only Worth the Extra Effort)</h4>
+      <p style="font-size:13px;"><strong style="color:#fff;">YouTube long-form video</strong> â This is the only truly unique content piece each week. 8â15 minutes, search-optimized, with chapters and end screens. It doesn't go anywhere else in long-form â but clips from it feed everything else.</p>
+      <p style="font-size:13px;"><strong style="color:#fff;">Facebook discussion posts</strong> â Text-heavy conversation starters ("What's your personal minimum for crosswinds?") that are native to how FB works. These take 5 minutes to write and drive the best engagement on FB. Not worth posting to IG or TikTok.</p>
+      <p style="font-size:13px; margin-bottom:0;"><strong style="color:#fff;">Instagram Stories</strong> â Quick, ephemeral, raw. Polls, weather check-ins, behind-the-scenes. These only live on IG and take 2 minutes to post from your phone.</p>
+    </div>
+
+    <div class="callout">
+      <p><strong>Bottom line:</strong> You're really creating ~5â6 content pieces per week, not 14. One YouTube video, one carousel, two Reels/TikToks, one FB discussion post, and daily Stories. Planable distributes each piece to multiple platforms simultaneously. The "14 posts" number is how many times content appears â not how many times you have to create something.</p>
+    </div>
+  </div>
+
+  <!-- SECTION 7: BATCH WORKFLOW -->
+  <div class="section">
+    <div class="section-label">Execution</div>
+    <h2>Friday Batch <em>Workflow</em></h2>
+
+    <p>All posts get scheduled in one sitting on Friday afternoon using Planable. The rest of the week is engagement-only (30â60 min/day replying to comments and participating in FB groups).</p>
+
+    <div class="card">
+      <h4 style="font-size:14px; font-weight:600; color:#fff; margin-bottom:12px;">Friday Afternoon Scheduling Checklist</h4>
+      <p style="font-size:13px;"><strong style="color:#38BDF8;">1. Planable</strong> â Schedule everything across Facebook, Instagram, TikTok, and YouTube Shorts. Use Planable's multi-platform scheduling to push cross-posted content to all channels simultaneously. Adjust captions per platform where needed.</p>
+      <p style="font-size:13px;"><strong style="color:#38BDF8;">2. YouTube Studio</strong> â Upload the main weekly long-form video, set Wednesday 4 PM ET publish time. Add end screen, cards, and description with links. (Planable handles Shorts; Studio handles long-form.)</p>
+      <p style="font-size:13px; margin-bottom:0;"><strong style="color:#38BDF8;">3. Rest of week</strong> â Engagement only. 30â60 min/day responding to comments, participating in FB groups, checking DMs. ManyChat handles automated DM flows on IG. Stories can be posted live from your phone throughout the week.</p>
+    </div>
+
+    <div class="callout">
+      <p><strong>Why batch scheduling works for a two-person team:</strong> Sara handles all scheduling in one focused session. Mark focuses on product and filming. Neither is context-switching between content creation and engagement every day. The daily time investment drops from "create + schedule + engage" to just "engage" â which is where the real community-building happens.</p>
+    </div>
+  </div>
+
+  <!-- SECTION 7: ENGAGEMENT DAILY -->
+  <div class="section">
+    <div class="section-label">Daily Engagement</div>
+    <h2>The 30â60 Minute <em>Daily Routine</em></h2>
+
+    <p>Posts get you discovered. Engagement builds the community. Here's the daily rhythm beyond the scheduled posts:</p>
+
+    <div class="card">
+      <p style="font-size:13px;"><strong style="color:#fff;">8:00 AM MST â Morning comment review</strong> (automated Claude task). Checks all 4 platforms, drafts on-brand replies for Sara's approval. Nothing goes live without Sara's sign-off.</p>
+      <p style="font-size:13px;"><strong style="color:#fff;">Late morning (11 AMâ1 PM ET) â Facebook group engagement.</strong> 15â20 minutes answering real weather questions in pilot groups. No links, no pitches â just being helpful. Value-first for the first 2+ weeks per group.</p>
+      <p style="font-size:13px;"><strong style="color:#fff;">Evening (7â9 PM ET) â Second engagement pass.</strong> Reply to afternoon comments, check DMs, post an evening Story if there's something worth sharing. This catches the post-dinner scroll from pilots on the East Coast and Central time zones.</p>
+      <p style="font-size:13px; margin-bottom:0;"><strong style="color:#fff;">ManyChat runs 24/7</strong> â automated DM flows handle "Comment WX" and "Comment PAVE" triggers instantly. No manual intervention needed.</p>
+    </div>
+  </div>
+
